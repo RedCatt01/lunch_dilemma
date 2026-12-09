@@ -7,6 +7,9 @@ from telebot import apihelper
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 CHAT_ID = int(os.environ["CHAT_ID"])  # ID чата (обязательно с минусом)
 
+# Получаем username бота автоматически один раз при запуске
+BOT_USERNAME = f"@{bot.get_me().username}".lower()
+
 # Список ресторанов
 RESTS = [
     'Кореана🐉', 
@@ -46,22 +49,61 @@ POLL_POLL_OPTIONS = [
     POLL_OPTIONS_7
     ]
 IS_ANONYMOUS = False  # False — видно, кто как проголосовал; True — анонимно
-# -----------------
+
+# ---МАГИЯ РАНДОМА---
+
+# Рабочие списки и память последнего выданного элемента для каждого списка
+pools = {
+    "rests": {"items": [], "last": None},
+    "mess": {"items": [], "last": None},
+    "polls": {"items": [], "last": None},
+}
+
+def get_next_item(key, original_list):
+  pool = pools[key]["items"]
+  last_item = pools[key]["last"]
+
+  if not pool:
+    pool.extend(original_list)
+    random.shuffle(pool)
+
+    # Защита на стыке кругов:
+    # .pop() возьмёт элемент с конца (pool[-1]). Если он равен прошлому и в списке > 1 элемента,
+    # меняем его местами с самым первым элементом (pool[0]).
+    if len(pool) > 1 and pool[-1] == last_item:
+      pool[0], pool[-1] = pool[-1], pool[0]
+
+  chosen = pool.pop()
+  pools[key]["last"] = chosen
+  return chosen
+
+# ----ОТПРАВКА----
 
 bot = telebot.TeleBot(TOKEN)
 
-# 1. Выбираем случайный ресторан и отправляем в чат
-chosen_rest= random.choice(RESTS)
-chosen_mess= random.choice(MESS)
-bot.send_message(CHAT_ID, f"{chosen_mess}\n{chosen_rest}")
-
-# 2. Отправляем опрос
-POLL_OPTIONS = random.choice(POLL_POLL_OPTIONS)
-bot.send_poll(
-  chat_id=CHAT_ID,
-  question=POLL_QUESTION,
-  options=POLL_OPTIONS,
-  is_anonymous=IS_ANONYMOUS,
+# Обработчик упоминаний
+@bot.message_handler(
+    func=lambda message: message.text and BOT_USERNAME in message.text.lower()
 )
+def handle_mention(message):
+  bot.reply_to(message, "Я на связи! Чем помочь?")
+    # 1. Выбираем случайный ресторан и отправляем в чат
+    chosen_rest= get_next_item(unused_rests, RESTS)
+    chosen_mess= get_next_item(unused_mess, MESS)
+    bot.send_message(CHAT_ID, f"{chosen_mess}\n{chosen_rest}")
+    
+    # 2. Отправляем опрос
+    POLL_OPTIONS = get_next_item(unused_polls, POLL_POLL_OPTIONS)
+    bot.send_poll(
+      chat_id=CHAT_ID,
+      question=POLL_QUESTION,
+      options=POLL_OPTIONS,
+      is_anonymous=IS_ANONYMOUS,
+    )
+
+if __name__ == "__main__":
+  # Бот работает постоянно и ждёт упоминаний в чате
+  bot.infinity_polling(skip_pending=True)
+
 print(f"Бот запущен!")
 print("Сообщение и опрос успешно отправлены!")
