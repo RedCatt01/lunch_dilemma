@@ -86,7 +86,7 @@ bot = telebot.TeleBot(TOKEN)
     func=lambda message: message.text and BOT_USERNAME in message.text.lower()
 )
 def handle_mention(message):
-  bot.reply_to(message, "Я на связи! Чем помочь?")
+  bot.reply_to(message)
     # 1. Выбираем случайный ресторан и отправляем в чат
     chosen_rest= get_next_item(unused_rests, RESTS)
     chosen_mess= get_next_item(unused_mess, MESS)
